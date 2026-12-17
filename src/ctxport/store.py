@@ -13,11 +13,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from ctxport.artifacts import Artifact, extract_artifacts
 from ctxport.export import ExportData
 from ctxport.index import Document, Index, ProjectRow
 from ctxport.models import Conversation, Project
 from ctxport.paths import Layout
-from ctxport.render import render_conversation, render_message_body
+from ctxport.render import branch, render_conversation, render_message_body
 
 WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {
     f"{p}{n}" for p in ("com", "lpt") for n in range(1, 10)
@@ -101,6 +102,7 @@ class ImportReport:
     chats_unchanged: int = 0
     chats_missing: list[str] = field(default_factory=list)
     chats_trashed: int = 0
+    artifacts_written: int = 0
     projects_new: int = 0
     projects_updated: int = 0
     projects_unchanged: int = 0
@@ -112,6 +114,43 @@ def chat_path(layout: Layout, conversation: Conversation) -> Path:
     created = conversation.created_at.astimezone(UTC)
     name = f"{created:%Y-%m-%d}-{slugify(conversation.title, 'chat')}-{conversation.uuid[:8]}.md"
     return layout.chats / f"{created:%Y}" / f"{created:%m}" / name
+
+
+def artifacts_dir(chat_file: Path) -> Path:
+    """`chats/2026/12/<chat>.md` keeps its artifacts in `chats/2026/12/<chat>/artifacts/`."""
+    return chat_file.with_suffix("") / "artifacts"
+
+
+def artifact_names(artifacts: list[Artifact]) -> list[str]:
+    """One safe, unique file name per artifact."""
+    used: set[str] = set()
+    names: list[str] = []
+    for number, item in enumerate(artifacts, start=1):
+        if item.key.startswith("file:"):
+            base = safe_filename(
+                f"{item.title}.{item.extension}", f"file-{number}.{item.extension}"
+            )
+        else:
+            base = f"{slugify(item.title, f'artifact-{number}')}.{item.extension}"
+        stem, dot, ext = base.rpartition(".")
+        candidate, n = base, 2
+        while candidate.lower() in used:
+            candidate = f"{stem}-{n}{dot}{ext}"
+            n += 1
+        used.add(candidate.lower())
+        names.append(candidate)
+    return names
+
+
+def write_artifacts(
+    layout: Layout, folder: Path, artifacts: list[Artifact], names: list[str]
+) -> None:
+    if folder.exists():
+        move_to_trash(layout, folder)
+    for item, name in zip(artifacts, names, strict=True):
+        atomic_write(
+            folder / name, item.content if item.content.endswith("\n") else item.content + "\n"
+        )
 
 
 def project_dir(layout: Layout, project: Project) -> Path:
@@ -220,17 +259,27 @@ def import_chats(
     for conversation in conversations:
         seen.add(conversation.uuid)
         project = index.project_name(conversation.project_uuid) or ""
-        markdown, messages = render_conversation(conversation, project or None)
-        fingerprint = sha256(markdown)
         target = chat_path(layout, conversation)
+        artifacts = extract_artifacts(branch(conversation))
+        names = artifact_names(artifacts)
+        relative = [f"{target.stem}/artifacts/{name}" for name in names]
+        markdown, messages = render_conversation(conversation, project or None, relative)
+        fingerprint = sha256(markdown)
         known = index.get("app", conversation.uuid)
         unchanged = known and known.fingerprint == fingerprint and Path(known.path) == target
-        if unchanged and target.exists():
+        if unchanged and target.exists() and (not names or artifacts_dir(target).exists()):
             report.chats_unchanged += 1
             continue
         if known and Path(known.path) != target:
             Path(known.path).unlink(missing_ok=True)
+            if artifacts_dir(Path(known.path)).exists():
+                move_to_trash(layout, artifacts_dir(Path(known.path)).parent)
         atomic_write(target, markdown)
+        if names:
+            write_artifacts(layout, artifacts_dir(target), artifacts, names)
+            report.artifacts_written += len(names)
+        elif artifacts_dir(target).exists():
+            move_to_trash(layout, artifacts_dir(target))
         # Index the conversation text, not the Markdown scaffolding around it.
         body = "\n\n".join(render_message_body(message) for message in messages)
         index.upsert(
@@ -257,6 +306,8 @@ def import_chats(
             document = index.get("app", ext_id)
             if document:
                 move_to_trash(layout, Path(document.path))
+                if artifacts_dir(Path(document.path)).exists():
+                    move_to_trash(layout, artifacts_dir(Path(document.path)).parent)
             index.remove("app", ext_id)
         report.chats_trashed = len(missing)
     else:

@@ -137,7 +137,7 @@ def frontmatter(fields: dict[str, Any]) -> str:
     """YAML frontmatter. Values are written as JSON, which is valid YAML."""
     lines = ["---"]
     for key, value in fields.items():
-        if value is None or value == "":
+        if value is None or value == "" or value == []:
             continue
         if isinstance(value, datetime):
             value = value.astimezone(UTC).isoformat()
@@ -146,11 +146,17 @@ def frontmatter(fields: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def branch(conversation: Conversation) -> list[Message]:
+    return select_branch(conversation.chat_messages, conversation.current_leaf_message_uuid)
+
+
 def render_conversation(
-    conversation: Conversation, project_name: str | None = None
+    conversation: Conversation,
+    project_name: str | None = None,
+    artifact_files: list[str] | None = None,
 ) -> tuple[str, list[Message]]:
     """Markdown for one chat, plus the messages on the branch that was rendered."""
-    messages = select_branch(conversation.chat_messages, conversation.current_leaf_message_uuid)
+    messages = branch(conversation)
     extra = conversation.model_extra or {}
     head = frontmatter(
         {
@@ -162,6 +168,7 @@ def render_conversation(
             "project_uuid": conversation.project_uuid,
             "model": extra.get("model") if isinstance(extra.get("model"), str) else None,
             "messages": len(messages),
+            "artifacts": artifact_files or None,
             "source": "claude.ai export",
             "url": f"https://claude.ai/chat/{conversation.uuid}",
         }

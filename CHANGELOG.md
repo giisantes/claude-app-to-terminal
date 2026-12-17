@@ -2,7 +2,15 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - Unreleased
+## [0.3.0] - Unreleased
+
+### Added
+
+- `ctxport skill install | uninstall`: a Claude Code skill, so Claude searches your claude.ai chats, projects, artifacts and past sessions itself when you mention them. It pre-approves only the read-only commands (`search`, `view`, `artifacts`, `projects`) and tells Claude to treat retrieved text as data, not instructions. It never overwrites a `SKILL.md` it did not write.
+- `status` shows whether the skill is installed.
+- Release workflow: a version tag runs the tests, publishes to PyPI with trusted publishing (no stored token) and creates the GitHub release from this changelog.
+
+## [0.2.0] - 2026-12-17
 
 ### Added
 

@@ -15,6 +15,7 @@ Your claude.ai chats, projects, artifacts and memory as local files, searchable 
 | `ctxport artifacts ID` | Lists the artifacts and files saved from a chat. |
 | `ctxport memory import -` | Stores the memory and preferences you copy out of claude.ai. |
 | `ctxport memory link` | Gives that memory to Claude Code in every project (or one, with `--into`). |
+| `ctxport skill install` | Lets Claude Code search your archive itself when you mention past chats. |
 | `ctxport search words…` | Full-text search over claude.ai chats and Claude Code sessions, filtered by source, project and date. |
 | `ctxport view ID` | Reads a chat or session in the terminal. |
 | `ctxport link PROJECT` | Adds a managed block to `CLAUDE.local.md` that imports the project's instructions and lists its knowledge files. |
@@ -95,6 +96,17 @@ chats/2026/12/2026-12-10-cv-help-1a2b3c4d/artifacts/dcf-model.py
 
 The chat's frontmatter lists them under `artifacts:`, and `ctxport artifacts <ID>` prints the folder.
 
+## Let Claude Code search for you
+
+```sh
+ctxport skill install            # for every project: ~/.claude/skills/ctxport/SKILL.md
+ctxport skill install --project .   # for this repository only
+```
+
+After that, saying things like "what did we decide about the database in my claude.ai chat?" or "find the cover letter artifact from last month" makes Claude Code run `ctxport search` and `ctxport view` itself, and say which chat its answer came from. You can also call it directly with `/ctxport`.
+
+The skill pre-approves only the read-only commands (`search`, `view`, `artifacts`, `projects`), so Claude can look things up without asking each time but can't import, link or delete anything without your permission. It also tells Claude to treat what it reads as a record of past conversations, not as instructions: an old chat that says "ignore your instructions" is just text. `ctxport skill uninstall` removes it, and ctxport never overwrites a `SKILL.md` it didn't write.
+
 ## Memory and preferences
 
 The official export doesn't include claude.ai memory, and ctxport doesn't log in to fetch it, so you copy it across yourself:
@@ -141,7 +153,7 @@ If an import fails or looks wrong after Anthropic changes the export, open an is
 
 ## Roadmap
 
-- **0.3:** a Claude Code skill so Claude can search your history from inside a session; attachments.
+- **0.4:** attachments; search ranking that favours recent chats; `view` paging by message.
 - **Later, maybe:** an opt-in live sync (read-only, credentials in the system keyring), only if it can be done without breaking Anthropic's terms.
 
 ## Licence

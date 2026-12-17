@@ -1,0 +1,96 @@
+import json
+
+import pytest
+from typer.testing import CliRunner
+
+from ctxport.cli import app, parse_date
+from ctxport.export import ExportError
+from tests.conftest import CHAT_A, conversation, project
+
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def isolated(monkeypatch, tmp_path, claude_dir):
+    monkeypatch.setenv("CTXPORT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
+    monkeypatch.chdir(tmp_path)
+
+
+def invoke(*args: str):
+    result = runner.invoke(app, list(args))
+    assert result.exit_code == 0, result.output + repr(result.exception)
+    return result
+
+
+def test_end_to_end(make_export, tmp_path):
+    export = make_export(
+        [conversation(project_uuid="33333333-cccc-4ccc-8ccc-000000000003")], [project()]
+    )
+    out = invoke("import", str(export)).output
+    assert "1 new" in out
+
+    results = json.loads(invoke("search", "ranking", "--json").output)
+    assert results[0]["id"] == CHAT_A
+    assert "\x02" not in results[0]["snippet"]
+
+    code = json.loads(invoke("search", "keyring", "--source", "code", "--json").output)
+    assert code[0]["source"] == "code"
+
+    assert "No matches" in invoke("search", "zebra").output
+    assert "Planning the sqlite index" in invoke("search", "ranking").output
+
+    raw = invoke("view", CHAT_A[:8], "--raw").output
+    assert raw.startswith("---\nuuid:")
+
+    assert "Coursework helper" in invoke("projects").output
+    linked = invoke("link", "coursework").output
+    assert "Linked" in linked
+    assert (
+        "ctxport:begin project=coursework-helper-33333333"
+        in (tmp_path / "CLAUDE.local.md").read_text()
+    )
+    assert "Already linked" in invoke("link", "coursework").output
+    assert "Removed" in invoke("unlink", "coursework").output
+
+    status = invoke("status").output
+    assert "claude.ai chats:      1" in status and "Claude Code sessions: 1" in status
+
+
+def test_global_link_goes_to_claude_dir(make_export, claude_dir):
+    invoke("import", str(make_export([], [project()])))
+    invoke("link", "Coursework helper", "--global")
+    assert "ctxport:begin" in (claude_dir / "CLAUDE.md").read_text()
+
+
+def test_errors_are_exceptions_for_main_to_report(tmp_path):
+    result = runner.invoke(app, ["import", str(tmp_path / "missing.zip")])
+    assert isinstance(result.exception, ExportError)
+
+
+def test_main_prints_clean_error(monkeypatch, tmp_path, capsys):
+    from ctxport import cli
+
+    monkeypatch.setattr("sys.argv", ["ctxport", "import", str(tmp_path / "missing.zip")])
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+    assert exit_info.value.code == 1
+
+
+def test_no_projects_file_is_reported(make_export):
+    assert "no projects.json" in invoke("import", str(make_export([conversation()]))).output
+
+
+def test_version():
+    assert "ctxport 0.1.0" in invoke("--version").output
+
+
+@pytest.mark.parametrize("value", ["2026-12-01", "7d", "2w", "3m", "1y"])
+def test_parse_date_accepts(value):
+    assert parse_date(value) is not None
+
+
+def test_parse_date_end_includes_the_day():
+    start, end = parse_date("2026-12-01"), parse_date("2026-12-01", end=True)
+    assert start is not None and end is not None
+    assert (end - start).days == 1

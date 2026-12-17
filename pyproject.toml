@@ -1,6 +1,6 @@
 [project]
 name = "ctxport"
-version = "0.3.0"
+version = "0.3.1"
 description = "Your claude.ai history and projects as local Markdown, searchable alongside your Claude Code sessions and linked into CLAUDE.md. Unofficial."
 readme = "README.md"
 license = "MIT"

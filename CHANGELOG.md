@@ -2,7 +2,22 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.3.0] - Unreleased
+## [0.3.1] - Unreleased
+
+### Security
+
+- `link` ran read-only git queries that a repository's own `.git/config` could hijack (`core.fsmonitor`) to run any command, for example in a repo unpacked from an untrusted archive. Git is now called with `core.fsmonitor` and hooks disabled, with a regression test.
+
+### Fixed
+
+- Renaming a project on claude.ai no longer breaks its link: `link` now imports a copy of `CONTEXT.md` at a path based on the project's ID, and marks the block with the ID. Blocks written by 0.3.0 use the old key: run `ctxport unlink` and `ctxport link` once.
+- Search snippets no longer show `<details>` tags and code-fence markers.
+- `import` on a folder looks only in that folder and one level down, instead of scanning everything beneath it.
+- The README now says what the official export leaves out, according to Anthropic: uploaded files, and artifacts' text, files and versions.
+- A link test assumed POSIX paths and would have failed on Windows CI.
+- The pre-commit ruff version matches the locked one, so local formatting and CI agree.
+
+## [0.3.0] - 2026-12-17
 
 ### Added
 

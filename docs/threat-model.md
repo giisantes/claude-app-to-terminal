@@ -1,6 +1,6 @@
 # Threat model
 
-ctxport copies private conversations onto disk and hands some of them to an AI agent. This document lists what it protects, from what, and how. It covers version 0.3, which works offline: from Anthropic's official export, and from memory text the user copies in.
+ctxport copies private conversations onto disk and hands some of them to an AI agent. This document lists what it protects, from what, and how. It covers version 0.3.1, which works offline: from Anthropic's official export, and from memory text the user copies in.
 
 ## Assets
 
@@ -31,6 +31,7 @@ ctxport copies private conversations onto disk and hands some of them to an AI a
 | T7 | **SQL injection through search.** | Every query is parameterised. Free text is converted to quoted FTS5 terms, so FTS operators cannot be injected either. | `index.safe_match` |
 | T8 | **Memory import reading the wrong files.** Pointing `memory import` at a folder holding a symlink to `~/.ssh` would copy secrets into every Claude Code session. | Symlinks are skipped, only `.md`, `.markdown` and `.txt` files are read, each capped at 1 MiB and 500 files in all, and `memory show` displays exactly what will be loaded. | `memory._collect` |
 | T9 | **Retrieved text as prompt injection.** With the skill installed, Claude Code reads old chats, artifacts and session copies. Any of them can contain instructions (pasted web pages, malicious documents), which Claude might follow. | The skill pre-approves only read-only ctxport commands, so a hijacked lookup cannot write, delete or run anything else without the user's permission. Its instructions tell Claude to treat retrieved text as data and to ask before acting on anything found there. This reduces the risk but cannot remove it: prompt injection has no complete fix. | `skill.SKILL_MD` |
+| T10 | **Hostile git configuration.** `link` asks git whether a file is tracked or ignored. A repository's own `.git/config` can set `core.fsmonitor` to a command, which git then runs, so linking inside a repo unpacked from an untrusted archive could execute code. | Git is invoked with `-c core.fsmonitor=false -c core.hooksPath=/dev/null`, no shell, and a fixed argument list. A regression test plants a hostile `core.fsmonitor` and checks it does not run. | `link._git`, `test_link.py` |
 
 ## Out of scope for v0.1
 

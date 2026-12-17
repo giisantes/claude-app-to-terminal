@@ -1,17 +1,20 @@
 # ctxport
 
-Your claude.ai chats and projects as local Markdown, searchable alongside your Claude Code sessions, and linked into `CLAUDE.md` so Claude Code has the same context you built up in the app.
+Your claude.ai chats, projects, artifacts and memory as local files, searchable alongside your Claude Code sessions, and linked into `CLAUDE.md` so Claude Code has the same context you built up in the app.
 
 > [!WARNING]
 > **Unofficial.** ctxport is not affiliated with, endorsed by or supported by Anthropic. It reads Anthropic's official data export, whose format is undocumented and may change at any time, so imports can break without notice.
 >
-> Version 0.1 never contacts claude.ai or any other server: it only reads the export you download yourself and Claude Code's files on your computer. A future opt-in live mode would use claude.ai's private web endpoints, and automated access to claude.ai may breach the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (section 3.7). It will stay opt-in and clearly marked.
+> ctxport never contacts claude.ai or any other server: it only reads the export you download yourself and Claude Code's files on your computer. A future opt-in live mode would use claude.ai's private web endpoints, and automated access to claude.ai may breach the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (section 3.7). It will stay opt-in and clearly marked.
 
 ## What it does
 
 | Command | What happens |
 | --- | --- |
-| `ctxport import export.zip` | Writes one Markdown file per claude.ai chat, with metadata, and one folder per project. Re-imports rewrite only what changed. |
+| `ctxport import export.zip` | Writes one Markdown file per claude.ai chat, with metadata, one folder per project, and each artifact as a real file. Re-imports rewrite only what changed. |
+| `ctxport artifacts ID` | Lists the artifacts and files saved from a chat. |
+| `ctxport memory import -` | Stores the memory and preferences you copy out of claude.ai. |
+| `ctxport memory link` | Gives that memory to Claude Code in every project (or one, with `--into`). |
 | `ctxport search words…` | Full-text search over claude.ai chats and Claude Code sessions, filtered by source, project and date. |
 | `ctxport view ID` | Reads a chat or session in the terminal. |
 | `ctxport link PROJECT` | Adds a managed block to `CLAUDE.local.md` that imports the project's instructions and lists its knowledge files. |
@@ -80,6 +83,35 @@ ctxport search WORDS... [--source all|app|code] [--project TEXT]
 - `--global` writes to `~/.claude/CLAUDE.md` instead. `ctxport unlink PROJECT` removes the block.
 - Claude Code asks once to approve imports from outside the project folder.
 
+## Artifacts
+
+Every artifact and every file Claude created in a chat is saved next to the chat, as the version you last saw: ctxport replays Claude's edits (`update`, `rewrite`, and `str_replace` on created files) in order. Extensions follow the artifact type, so a Python artifact becomes `.py`, a React one `.jsx`, a diagram `.mmd`.
+
+```
+chats/2026/12/2026-12-10-cv-help-1a2b3c4d.md
+chats/2026/12/2026-12-10-cv-help-1a2b3c4d/artifacts/cover-letter.md
+chats/2026/12/2026-12-10-cv-help-1a2b3c4d/artifacts/dcf-model.py
+```
+
+The chat's frontmatter lists them under `artifacts:`, and `ctxport artifacts <ID>` prints the folder.
+
+## Memory and preferences
+
+The official export doesn't include claude.ai memory, and ctxport doesn't log in to fetch it, so you copy it across yourself:
+
+1. On claude.ai, open your memory in Settings and copy the text (or ask Claude in a chat to list everything it remembers about you). Copy your preferences too: the instructions for how Claude should respond.
+2. Import them, pasting each one, or pointing at a file or a folder of Markdown files:
+
+   ```sh
+   ctxport memory import -                    # paste memory, then Ctrl-D
+   ctxport memory import - --preferences      # paste preferences, then Ctrl-D
+   ctxport memory show                        # check what Claude Code will see
+   ```
+
+3. Link it: `ctxport memory link` adds it to `~/.claude/CLAUDE.md`, so every Claude Code session knows it. Use `--into ./CLAUDE.local.md` for one project only.
+
+Each import replaces the previous copy. Memory is personal, so ctxport never writes it into a file git tracks unless you pass `--force`, and warns when it grows past 40,000 characters, because Claude Code loads it into every session. `ctxport memory unlink` and `ctxport memory clear` undo both steps.
+
 ## Where your data lives
 
 | What | Where |
@@ -87,6 +119,8 @@ ctxport search WORDS... [--source all|app|code] [--project TEXT]
 | Archive | `~/.local/share/ctxport` on Linux, `~/Library/Application Support/ctxport` on macOS, `%LOCALAPPDATA%\ctxport` on Windows. Override with `CTXPORT_HOME`. |
 | Chats | `chats/YYYY/MM/YYYY-MM-DD-title-id.md` |
 | Projects | `projects/name-id/` with `instructions.md`, `docs/` and `CONTEXT.md` |
+| Artifacts | `chats/YYYY/MM/<chat>/artifacts/` |
+| Memory | `memory/` with `files/`, `preferences.md` and the generated `CONTEXT.md` |
 | Claude Code copies | `code/<folder>/YYYY-MM-DD-id.md` |
 | Index | `index.sqlite` (a cache: delete it and re-import to rebuild) |
 | Replaced or pruned files | `.trash/` |
@@ -95,11 +129,11 @@ ctxport only reads Claude Code's folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`). I
 
 ## What the export does and doesn't include
 
-The official export includes your chats. It does **not** include the original files you uploaded, and Anthropic is removing artifact data from it. ctxport renders what is there: messages, thinking, artifacts and files Claude created (inline in the Markdown), and the extracted text of attachments. Whether projects are included has varied, so ctxport imports `projects.json` when the export has one and tells you when it doesn't.
+The official export includes your chats. It does **not** include memory, or the original files you uploaded, and Anthropic is removing artifact data from it. ctxport saves what is there: messages, thinking, artifacts and files Claude created, and the extracted text of attachments. Whether projects are included has varied, so ctxport imports `projects.json` when the export has one and tells you when it doesn't.
 
 ## Security
 
-ctxport v0.1 makes no network requests and needs no credentials. See [SECURITY.md](SECURITY.md) and the [threat model](docs/threat-model.md), including how it stops a project's instructions from making Claude Code import arbitrary files.
+ctxport makes no network requests and needs no credentials. See [SECURITY.md](SECURITY.md) and the [threat model](docs/threat-model.md), including how it stops a project's instructions from making Claude Code import arbitrary files.
 
 ## When it breaks
 
@@ -107,8 +141,8 @@ If an import fails or looks wrong after Anthropic changes the export, open an is
 
 ## Roadmap
 
-- **0.2:** claude.ai memory and preferences in a managed block, artifacts saved as files with proper extensions.
-- **0.3:** attachments, an opt-in live sync (read-only, credentials in the system keyring), a Claude Code skill for searching from inside a session.
+- **0.3:** a Claude Code skill so Claude can search your history from inside a session; attachments.
+- **Later, maybe:** an opt-in live sync (read-only, credentials in the system keyring), only if it can be done without breaking Anthropic's terms.
 
 ## Licence
 

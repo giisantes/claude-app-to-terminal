@@ -1,6 +1,6 @@
 # Threat model
 
-ctxport copies private conversations onto disk and hands some of them to an AI agent. This document lists what it protects, from what, and how. It covers version 0.1, which works offline from Anthropic's official export.
+ctxport copies private conversations onto disk and hands some of them to an AI agent. This document lists what it protects, from what, and how. It covers version 0.2, which works offline: from Anthropic's official export, and from memory text the user copies in.
 
 ## Assets
 
@@ -15,19 +15,21 @@ ctxport copies private conversations onto disk and hands some of them to an AI a
 | Export archive | Anthropic's format; content written by the user, by Claude, and by anyone whose text was pasted into a chat | No |
 | Project instructions and knowledge files | The user, but often pasted from elsewhere | No |
 | Claude Code transcripts | Claude Code, containing tool output from web pages and files | No |
+| Memory text the user copies in | The user, but written by claude.ai from past chats | No |
 | Command-line arguments | The user | Yes |
 
 ## Threats and mitigations
 
 | # | Threat | Mitigation | Where |
 | --- | --- | --- | --- |
-| T1 | **Import injection.** Claude Code expands `@path` in CLAUDE.md files and their imports. A project instruction such as `see @~/.ssh/id_ed25519` would load that file into Claude Code's context, where a prompt injection could leak it. | Text copied into `CONTEXT.md` has every `@path` token wrapped in a code span, which Claude Code does not expand. Knowledge files are listed by path, never imported. | `store.neutralize_imports`, tests in `test_store.py` |
-| T2 | **Path traversal from the export.** A knowledge file named `../../.bashrc` or `C:\Windows\x` could write outside the project folder. | File names are reduced to their last component, control and reserved characters are replaced, Windows device names are rejected. | `store.safe_filename` |
+| T1 | **Import injection.** Claude Code expands `@path` in CLAUDE.md files and their imports. A project instruction or memory line such as `see @~/.ssh/id_ed25519` would load that file into Claude Code's context, where a prompt injection could leak it. | Text copied into any generated `CONTEXT.md` (projects and memory) has every `@path` token wrapped in a code span, which Claude Code does not expand. Knowledge files and artifacts are listed by path, never imported. | `store.neutralize_imports`, tests in `test_store.py` and `test_memory.py` |
+| T2 | **Path traversal from the export.** A knowledge file or a file Claude created named `../../.bashrc` or `C:\Windows\x` could write outside its folder. | File names are reduced to their last component, control and reserved characters are replaced, Windows device names are rejected. | `store.safe_filename` |
 | T3 | **Zip slip and zip bombs.** A crafted archive could write files on extraction, or expand to fill the disk. | Archives are never extracted: only `conversations.json` and `projects.json` are read in memory, and members over 4 GiB are refused. | `export._load_zip` |
 | T4 | **Leaking the archive.** Chats end up in a git repo or a shared folder. | Data lives in the platform's user data folder, created with mode `0700` on POSIX. `link` refuses git-tracked targets without `--force` and warns when `CLAUDE.local.md` is not ignored. The repository's `.gitignore` excludes exports, databases and HAR files. | `paths.Layout.ensure`, `link.add_block` |
 | T5 | **Damaging the user's files.** Overwriting a CLAUDE.md, or losing chats when a re-import misses them. | `link` edits only between its own markers. Writes are atomic (temporary file, then rename). Replaced project folders and pruned chats go to `.trash/`, not deletion. Pruning is opt-in. | `link`, `store.atomic_write`, `store.move_to_trash` |
 | T6 | **Terminal escape injection.** Chat text containing ANSI escape sequences could rewrite the terminal when displayed. | Output goes through Rich, which renders text rather than passing raw control sequences; search snippets are markup-escaped. | `view`, `cli.search` |
 | T7 | **SQL injection through search.** | Every query is parameterised. Free text is converted to quoted FTS5 terms, so FTS operators cannot be injected either. | `index.safe_match` |
+| T8 | **Memory import reading the wrong files.** Pointing `memory import` at a folder holding a symlink to `~/.ssh` would copy secrets into every Claude Code session. | Symlinks are skipped, only `.md`, `.markdown` and `.txt` files are read, each capped at 1 MiB and 500 files in all, and `memory show` displays exactly what will be loaded. | `memory._collect` |
 
 ## Out of scope for v0.1
 

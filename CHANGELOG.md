@@ -2,7 +2,19 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - Unreleased
+
+### Added
+
+- Artifacts and files Claude created are saved next to each chat as real files, at their final version: artifact `update`/`rewrite` and file `str_replace` edits are replayed in order. Extensions follow the artifact type and language. Listed in the chat's frontmatter and by `ctxport artifacts <ID>`.
+- `ctxport memory import | show | link | unlink | clear`: memory and preferences copied out of claude.ai, written to a `CONTEXT.md` that is linked into `~/.claude/CLAUDE.md` or one project's `CLAUDE.local.md`.
+- `status` reports stored memory.
+
+### Security
+
+- Memory folders are read without following symlinks, file by file with a 1 MiB cap, and `@` imports in memory text are neutralised like project instructions.
+
+## [0.1.0] - 2026-12-17
 
 ### Added
 

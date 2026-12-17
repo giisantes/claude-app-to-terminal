@@ -16,7 +16,7 @@ from rich.markdown import Markdown
 from rich.markup import escape
 from rich.table import Table
 
-from ctxport import __version__, memory
+from ctxport import __version__, memory, skill
 from ctxport.claude_code import index_sessions
 from ctxport.export import ExportError, read_export
 from ctxport.index import MARK_OFF, MARK_ON, Index, LookupFailed, ProjectRow, Source
@@ -31,8 +31,10 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
-out = Console()
-err = Console(stderr=True)
+# soft_wrap: never break lines ourselves, so paths stay whole when output is piped
+# to another program (Claude Code reads it that way).
+out = Console(soft_wrap=True)
+err = Console(stderr=True, soft_wrap=True)
 
 RELATIVE = re.compile(r"^(\d+)([dwmy])$")
 
@@ -264,9 +266,9 @@ def artifacts(
     if not files:
         out.print(f"No artifacts in [bold]{escape(document.title)}[/].")
         return
-    out.print(f"[bold]{escape(document.title)}[/] · {len(files)} saved in {folder}")
+    out.print(f"[bold]{escape(document.title)}[/] · {len(files)} saved:")
     for path in files:
-        out.print(f"  {path.name}  [dim]{path.stat().st_size:,} bytes[/]")
+        out.print(f"{escape(str(path))}  [dim]({path.stat().st_size:,} bytes)[/]")
 
 
 @app.command()
@@ -424,6 +426,51 @@ def memory_clear() -> None:
         out.print("No memory stored.")
 
 
+skill_app = typer.Typer(
+    help="A Claude Code skill so Claude can search your history itself.",
+    no_args_is_help=True,
+)
+app.add_typer(skill_app, name="skill")
+
+
+def _skills_root(project: Path | None) -> Path:
+    if project is not None:
+        return project.expanduser().resolve() / ".claude" / "skills"
+    return claude_config_dir() / "skills"
+
+
+@skill_app.command("install")
+def skill_install(
+    project: Annotated[
+        Path | None,
+        typer.Option(help="Install into this project folder instead of for all projects."),
+    ] = None,
+    force: Annotated[bool, typer.Option(help="Replace a SKILL.md ctxport did not write.")] = False,
+) -> None:
+    """Install the skill: Claude Code then searches your archive when you mention past chats."""
+    result = skill.install(_skills_root(project), force=force)
+    verb = "Installed" if result.changed else "Already up to date:"
+    out.print(f"{verb} {result.path}")
+    if result.changed:
+        out.print(
+            "[dim]Start a new Claude Code session to pick it up, or type /ctxport to use it.[/]"
+        )
+
+
+@skill_app.command("uninstall")
+def skill_uninstall(
+    project: Annotated[
+        Path | None, typer.Option(help="The project folder it was installed in.")
+    ] = None,
+) -> None:
+    """Remove the skill."""
+    root = _skills_root(project)
+    if skill.uninstall(root):
+        out.print(f"Removed {skill.skill_path(root)}")
+    else:
+        out.print("The skill was not installed there.")
+
+
 @app.command()
 def status() -> None:
     """Where the archive is and what it holds."""
@@ -433,6 +480,9 @@ def status() -> None:
     out.print(f"claude.ai chats:      {counts.get('app', 0)}")
     out.print(f"claude.ai projects:   {len(index.projects())}")
     out.print(f"Claude Code sessions: {counts.get('code', 0)} (from {claude_config_dir()})")
+    installed = skill.skill_path(claude_config_dir() / "skills").exists()
+    skill_state = "installed" if installed else "not installed (ctxport skill install)"
+    out.print(f"Claude Code skill:    {skill_state}")
     current = memory.state(layout)
     if current.context:
         count = len(current.files)
@@ -464,6 +514,12 @@ def _root(
 def main() -> None:
     try:
         app()
-    except (ExportError, LookupFailed, LinkRefused, memory.MemoryImportError) as exc:
+    except (
+        ExportError,
+        LookupFailed,
+        LinkRefused,
+        memory.MemoryImportError,
+        skill.SkillRefused,
+    ) as exc:
         err.print(f"[red]Error:[/] {exc}")
         raise SystemExit(1) from None

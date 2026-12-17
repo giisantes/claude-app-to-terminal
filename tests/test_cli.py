@@ -82,7 +82,7 @@ def test_no_projects_file_is_reported(make_export):
 
 
 def test_version():
-    assert "ctxport 0.2.0" in invoke("--version").output
+    assert "ctxport 0.3.0" in invoke("--version").output
 
 
 @pytest.mark.parametrize("value", ["2026-12-01", "7d", "2w", "3m", "1y"])
@@ -101,7 +101,9 @@ def test_memory_commands(tmp_path, claude_dir, monkeypatch):
     prefs.write_text("No emoji.")
     assert (
         "Memory saved: 1 file."
-        in runner.invoke(app, ["memory", "import", "-"], input="Studies history at university\n").output
+        in runner.invoke(
+            app, ["memory", "import", "-"], input="Studies history at university\n"
+        ).output
     )
     assert "Preferences saved." in invoke("memory", "import", str(prefs), "--preferences").output
     shown = invoke("memory", "show").output
@@ -131,3 +133,15 @@ def test_artifacts_command(make_export):
     invoke("index")
     result = runner.invoke(app, ["artifacts", "aaaabbbb"])
     assert "claude.ai chats only" in str(result.exception)
+
+
+def test_skill_commands(claude_dir, tmp_path):
+    assert "not installed" in invoke("status").output
+    assert "Installed" in invoke("skill", "install").output
+    assert (claude_dir / "skills" / "ctxport" / "SKILL.md").exists()
+    assert "skill:    installed" in invoke("status").output
+    assert "Already up to date" in invoke("skill", "install").output
+    assert "Removed" in invoke("skill", "uninstall").output
+    assert "not installed there" in invoke("skill", "uninstall").output
+    invoke("skill", "install", "--project", str(tmp_path / "repo"))
+    assert (tmp_path / "repo" / ".claude" / "skills" / "ctxport" / "SKILL.md").exists()

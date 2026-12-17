@@ -48,8 +48,11 @@ def _git(folder: Path, *args: str) -> int | None:
     git = shutil.which("git")
     if git is None:
         return None
+    # A repository's own .git/config can make git run commands (core.fsmonitor),
+    # so a repo unpacked from an untrusted archive could run code here. Turn it off.
+    hardened = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
     result = subprocess.run(  # noqa: S603 - fixed argv, no shell, read-only queries
-        [git, "-C", str(folder), *args], capture_output=True, check=False
+        [git, *hardened, "-C", str(folder), *args], capture_output=True, check=False
     )
     return result.returncode
 

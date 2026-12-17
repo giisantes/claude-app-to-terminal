@@ -14,8 +14,10 @@ def test_import_line_uses_home_and_escapes_spaces(monkeypatch, tmp_path):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     target = tmp_path / "My Data" / "CONTEXT.md"
     assert import_line(target) == "@~/My\\ Data/CONTEXT.md"
-    outside = Path("/opt/x/CONTEXT.md")
-    assert import_line(outside).startswith("@/")
+    outside = tmp_path.parent / "elsewhere" / "CONTEXT.md"
+    line = import_line(outside)
+    assert line.startswith("@") and not line.startswith("@~")
+    assert line.endswith("elsewhere/CONTEXT.md") and "\\" not in line.replace("\\ ", "")
 
 
 def test_add_is_idempotent_and_preserves_user_text(tmp_path):
@@ -70,3 +72,16 @@ def test_refuses_tracked_files_and_warns_on_unignored_local(tmp_path):
     assert add_block(local, "project=a", tmp_path / "CONTEXT.md").warnings
     (tmp_path / ".gitignore").write_text("CLAUDE.local.md\n")
     assert not add_block(local, "project=b", tmp_path / "CONTEXT.md").warnings
+
+
+@needs_git
+def test_repository_config_cannot_run_commands(tmp_path):
+    from ctxport.link import is_tracked
+
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "a").write_text("x")
+    _git(tmp_path, "add", "a")
+    marker = tmp_path / "PWNED"
+    _git(tmp_path, "config", "core.fsmonitor", f"touch '{marker.as_posix()}'; echo")
+    assert is_tracked(tmp_path / "a")
+    assert not marker.exists()

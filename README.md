@@ -1,0 +1,115 @@
+# ctxport
+
+Your claude.ai chats and projects as local Markdown, searchable alongside your Claude Code sessions, and linked into `CLAUDE.md` so Claude Code has the same context you built up in the app.
+
+> [!WARNING]
+> **Unofficial.** ctxport is not affiliated with, endorsed by or supported by Anthropic. It reads Anthropic's official data export, whose format is undocumented and may change at any time, so imports can break without notice.
+>
+> Version 0.1 never contacts claude.ai or any other server: it only reads the export you download yourself and Claude Code's files on your computer. A future opt-in live mode would use claude.ai's private web endpoints, and automated access to claude.ai may breach the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (section 3.7). It will stay opt-in and clearly marked.
+
+## What it does
+
+| Command | What happens |
+| --- | --- |
+| `ctxport import export.zip` | Writes one Markdown file per claude.ai chat, with metadata, and one folder per project. Re-imports rewrite only what changed. |
+| `ctxport search words…` | Full-text search over claude.ai chats and Claude Code sessions, filtered by source, project and date. |
+| `ctxport view ID` | Reads a chat or session in the terminal. |
+| `ctxport link PROJECT` | Adds a managed block to `CLAUDE.local.md` that imports the project's instructions and lists its knowledge files. |
+| `ctxport index` | Indexes Claude Code sessions (also done automatically before each search). |
+
+Claude Code deletes session transcripts after 30 days by default. ctxport keeps a Markdown copy of each session's conversation text, so old sessions stay searchable.
+
+## Install
+
+Python 3.12 or newer.
+
+```sh
+uv tool install git+https://github.com/giisantes/ctxport   # or: pipx install git+https://github.com/giisantes/ctxport
+```
+
+## Quick start
+
+1. On claude.ai, open **Settings > Privacy > Export data**. Anthropic emails you a download link that expires after 24 hours.
+2. Import it:
+
+   ```sh
+   ctxport import ~/Downloads/data-2026-12-17.zip
+   ```
+
+3. Search everything:
+
+   ```sh
+   ctxport search sqlite fts5 --since 30d
+   ctxport search "cover letter" --source app --project careers
+   ctxport view 1a2b3c4d
+   ```
+
+4. Give Claude Code a project's context, from inside your repo:
+
+   ```sh
+   ctxport projects
+   ctxport link "Coursework helper"
+   ```
+
+To update, download a fresh export and import it again. Unchanged chats are skipped.
+
+## Search
+
+```
+ctxport search WORDS... [--source all|app|code] [--project TEXT]
+                        [--since DATE] [--until DATE] [--limit N] [--json]
+```
+
+- Every word must appear. Punctuation is ignored, so `C++ vs rust?` is safe to type.
+- Dates are `YYYY-MM-DD` or relative (`7d`, `2w`, `3m`, `1y`) and filter on when the chat was last active.
+- `--project` matches a claude.ai project name, or any part of a Claude Code session's folder path.
+- `--json` prints results for scripts, or for Claude Code itself to run.
+
+## Using it with Claude Code
+
+`ctxport link` writes this, and nothing else, to `./CLAUDE.local.md`:
+
+```markdown
+<!-- ctxport:begin project=coursework-helper-1a2b3c4d (managed by ctxport; edits inside are overwritten) -->
+@~/.local/share/ctxport/projects/coursework-helper-1a2b3c4d/CONTEXT.md
+<!-- ctxport:end project=coursework-helper-1a2b3c4d -->
+```
+
+- `CONTEXT.md` holds the project's custom instructions, lists the paths of its knowledge files for Claude to read when they're relevant, and tells Claude how to search the project's past chats with ctxport.
+- `CLAUDE.local.md` is personal: add it to `.gitignore`. ctxport warns if it isn't ignored, and refuses to write to a file git tracks unless you pass `--force`.
+- `--global` writes to `~/.claude/CLAUDE.md` instead. `ctxport unlink PROJECT` removes the block.
+- Claude Code asks once to approve imports from outside the project folder.
+
+## Where your data lives
+
+| What | Where |
+| --- | --- |
+| Archive | `~/.local/share/ctxport` on Linux, `~/Library/Application Support/ctxport` on macOS, `%LOCALAPPDATA%\ctxport` on Windows. Override with `CTXPORT_HOME`. |
+| Chats | `chats/YYYY/MM/YYYY-MM-DD-title-id.md` |
+| Projects | `projects/name-id/` with `instructions.md`, `docs/` and `CONTEXT.md` |
+| Claude Code copies | `code/<folder>/YYYY-MM-DD-id.md` |
+| Index | `index.sqlite` (a cache: delete it and re-import to rebuild) |
+| Replaced or pruned files | `.trash/` |
+
+ctxport only reads Claude Code's folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`). It writes there only when you run `ctxport link --global`. To delete everything ctxport stored, delete the archive folder.
+
+## What the export does and doesn't include
+
+The official export includes your chats. It does **not** include the original files you uploaded, and Anthropic is removing artifact data from it. ctxport renders what is there: messages, thinking, artifacts and files Claude created (inline in the Markdown), and the extracted text of attachments. Whether projects are included has varied, so ctxport imports `projects.json` when the export has one and tells you when it doesn't.
+
+## Security
+
+ctxport v0.1 makes no network requests and needs no credentials. See [SECURITY.md](SECURITY.md) and the [threat model](docs/threat-model.md), including how it stops a project's instructions from making Claude Code import arbitrary files.
+
+## When it breaks
+
+If an import fails or looks wrong after Anthropic changes the export, open an issue with the error message and the shape of the JSON involved. **Never attach your export, chats, HAR files or cookies:** replace text with placeholders first.
+
+## Roadmap
+
+- **0.2:** claude.ai memory and preferences in a managed block, artifacts saved as files with proper extensions.
+- **0.3:** attachments, an opt-in live sync (read-only, credentials in the system keyring), a Claude Code skill for searching from inside a session.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

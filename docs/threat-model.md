@@ -1,0 +1,39 @@
+# Threat model
+
+ctxport copies private conversations onto disk and hands some of them to an AI agent. This document lists what it protects, from what, and how. It covers version 0.1, which works offline from Anthropic's official export.
+
+## Assets
+
+1. **Conversation history and project files.** Often personal: CVs, health, finances, other people's names.
+2. **The user's machine.** Files Claude Code can be made to read (`~/.ssh`, `.env` files) and anything it can be made to run.
+3. **The user's claude.ai account.** Not touched in v0.1. Becomes an asset in the planned live mode (session credential).
+
+## Trust boundaries
+
+| Input | Who controls it | Trusted? |
+| --- | --- | --- |
+| Export archive | Anthropic's format; content written by the user, by Claude, and by anyone whose text was pasted into a chat | No |
+| Project instructions and knowledge files | The user, but often pasted from elsewhere | No |
+| Claude Code transcripts | Claude Code, containing tool output from web pages and files | No |
+| Command-line arguments | The user | Yes |
+
+## Threats and mitigations
+
+| # | Threat | Mitigation | Where |
+| --- | --- | --- | --- |
+| T1 | **Import injection.** Claude Code expands `@path` in CLAUDE.md files and their imports. A project instruction such as `see @~/.ssh/id_ed25519` would load that file into Claude Code's context, where a prompt injection could leak it. | Text copied into `CONTEXT.md` has every `@path` token wrapped in a code span, which Claude Code does not expand. Knowledge files are listed by path, never imported. | `store.neutralize_imports`, tests in `test_store.py` |
+| T2 | **Path traversal from the export.** A knowledge file named `../../.bashrc` or `C:\Windows\x` could write outside the project folder. | File names are reduced to their last component, control and reserved characters are replaced, Windows device names are rejected. | `store.safe_filename` |
+| T3 | **Zip slip and zip bombs.** A crafted archive could write files on extraction, or expand to fill the disk. | Archives are never extracted: only `conversations.json` and `projects.json` are read in memory, and members over 4 GiB are refused. | `export._load_zip` |
+| T4 | **Leaking the archive.** Chats end up in a git repo or a shared folder. | Data lives in the platform's user data folder, created with mode `0700` on POSIX. `link` refuses git-tracked targets without `--force` and warns when `CLAUDE.local.md` is not ignored. The repository's `.gitignore` excludes exports, databases and HAR files. | `paths.Layout.ensure`, `link.add_block` |
+| T5 | **Damaging the user's files.** Overwriting a CLAUDE.md, or losing chats when a re-import misses them. | `link` edits only between its own markers. Writes are atomic (temporary file, then rename). Replaced project folders and pruned chats go to `.trash/`, not deletion. Pruning is opt-in. | `link`, `store.atomic_write`, `store.move_to_trash` |
+| T6 | **Terminal escape injection.** Chat text containing ANSI escape sequences could rewrite the terminal when displayed. | Output goes through Rich, which renders text rather than passing raw control sequences; search snippets are markup-escaped. | `view`, `cli.search` |
+| T7 | **SQL injection through search.** | Every query is parameterised. Free text is converted to quoted FTS5 terms, so FTS operators cannot be injected either. | `index.safe_match` |
+
+## Out of scope for v0.1
+
+- Encrypting the archive at rest: rely on full-disk encryption.
+- Anything the user does with the files afterwards.
+
+## Planned live mode (not built)
+
+If live sync is added, it adds the account as an asset. The design commits to: the session key entered through a hidden prompt and stored only in the OS keyring (no plaintext fallback); one HTTP client fixed to `https://claude.ai`, refusing redirects to other hosts, allowing only GET plus two named read-only POSTs; key redaction in all logs and errors; no TLS fingerprint impersonation; and an explicit warning about the Consumer Terms before first use.

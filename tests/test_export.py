@@ -89,3 +89,12 @@ def test_traversal_member_names_are_only_read_not_extracted(tmp_path: Path):
     data = read_export(path)
     assert len(data.conversations) == 1
     assert not (tmp_path.parent / "conversations.json").exists()
+
+
+def test_folder_search_is_shallow(tmp_path: Path):
+    deep = tmp_path / "a" / "b"
+    deep.mkdir(parents=True)
+    (deep / "conversations.json").write_text(json.dumps([conversation()]))
+    with pytest.raises(ExportError, match="No conversations"):
+        read_export(tmp_path)
+    assert len(read_export(tmp_path / "a").conversations) == 1

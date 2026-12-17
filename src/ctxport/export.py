@@ -55,9 +55,10 @@ def _load_zip(path: Path) -> dict[str, Any]:
 
 
 def _load_dir(path: Path) -> dict[str, Any]:
+    """The folder itself, or one level down (an unzipped export's own folder)."""
     found: dict[str, Any] = {}
     for name in (CONVERSATIONS, PROJECTS):
-        matches = sorted(path.rglob(name))
+        matches = sorted([*path.glob(name), *path.glob(f"*/{name}")])
         if matches:
             with matches[0].open(encoding="utf-8") as handle:
                 found[name] = json.load(handle)

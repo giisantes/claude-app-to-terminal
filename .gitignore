@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and private data: never commit these
+.env
+.env.*
+*.har
+*.sqlite
+*.sqlite-*
+*.db
+data-*.zip
+conversations.json
+projects.json
+users.json
+tests/fixtures/real/
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

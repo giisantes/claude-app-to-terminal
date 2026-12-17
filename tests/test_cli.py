@@ -82,7 +82,7 @@ def test_no_projects_file_is_reported(make_export):
 
 
 def test_version():
-    assert "ctxport 0.1.0" in invoke("--version").output
+    assert "ctxport 0.2.0" in invoke("--version").output
 
 
 @pytest.mark.parametrize("value", ["2026-12-01", "7d", "2w", "3m", "1y"])
@@ -94,3 +94,40 @@ def test_parse_date_end_includes_the_day():
     start, end = parse_date("2026-12-01"), parse_date("2026-12-01", end=True)
     assert start is not None and end is not None
     assert (end - start).days == 1
+
+
+def test_memory_commands(tmp_path, claude_dir, monkeypatch):
+    prefs = tmp_path / "prefs.txt"
+    prefs.write_text("No emoji.")
+    assert (
+        "Memory saved: 1 file."
+        in runner.invoke(app, ["memory", "import", "-"], input="Studies history at university\n").output
+    )
+    assert "Preferences saved." in invoke("memory", "import", str(prefs), "--preferences").output
+    shown = invoke("memory", "show").output
+    assert "Studies history at university" in shown and "No emoji." in shown
+    assert "Linked memory" in invoke("memory", "link").output
+    assert "ctxport:begin memory" in (claude_dir / "CLAUDE.md").read_text()
+    assert "preferences, copied" in invoke("status").output
+    assert "Removed memory" in invoke("memory", "unlink").output
+    assert "moved to the trash" in invoke("memory", "clear").output
+    assert "No memory yet" in invoke("memory", "show").output
+    result = runner.invoke(app, ["memory", "link"])
+    assert "No memory yet" in str(result.exception)
+
+
+def test_large_memory_warns(tmp_path):
+    big = tmp_path / "big.md"
+    big.write_text("fact\n" * 9000)
+    result = runner.invoke(app, ["memory", "import", str(big)])
+    assert result.exit_code == 0 and "40,000" in result.output
+
+
+def test_artifacts_command(make_export):
+    from tests.test_artifacts import with_artifact
+
+    invoke("import", str(make_export([with_artifact()])))
+    assert "index-script.py" in invoke("artifacts", CHAT_A[:8]).output
+    invoke("index")
+    result = runner.invoke(app, ["artifacts", "aaaabbbb"])
+    assert "claude.ai chats only" in str(result.exception)

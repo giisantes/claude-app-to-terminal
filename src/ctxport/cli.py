@@ -12,16 +12,17 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markdown import Markdown
 from rich.markup import escape
 from rich.table import Table
 
-from ctxport import __version__
+from ctxport import __version__, memory
 from ctxport.claude_code import index_sessions
 from ctxport.export import ExportError, read_export
 from ctxport.index import MARK_OFF, MARK_ON, Index, LookupFailed, ProjectRow, Source
 from ctxport.link import LinkRefused, add_block, linked_keys, remove_block
 from ctxport.paths import Layout, claude_config_dir, default_layout
-from ctxport.store import import_export
+from ctxport.store import artifacts_dir, import_export
 from ctxport.view import show, strip_controls
 
 app = typer.Typer(
@@ -115,6 +116,8 @@ def import_cmd(
         f"Chats: [green]{report.chats_new} new[/], [yellow]{report.chats_updated} updated[/], "
         f"{report.chats_unchanged} unchanged."
     )
+    if report.artifacts_written:
+        out.print(f"Artifacts and files saved: {report.artifacts_written}.")
     if report.has_projects_file:
         out.print(
             f"Projects: [green]{report.projects_new} new[/], "
@@ -248,6 +251,25 @@ def view(
 
 
 @app.command()
+def artifacts(
+    ident: Annotated[str, typer.Argument(metavar="ID", help="A claude.ai chat ID, or its start.")],
+) -> None:
+    """List the artifacts and files saved from one claude.ai chat."""
+    _, index = _open()
+    document = index.find(ident)
+    if document.source != "app":
+        raise LookupFailed("Artifacts are saved for claude.ai chats only.")
+    folder = artifacts_dir(Path(document.path))
+    files = sorted(folder.iterdir()) if folder.is_dir() else []
+    if not files:
+        out.print(f"No artifacts in [bold]{escape(document.title)}[/].")
+        return
+    out.print(f"[bold]{escape(document.title)}[/] · {len(files)} saved in {folder}")
+    for path in files:
+        out.print(f"  {path.name}  [dim]{path.stat().st_size:,} bytes[/]")
+
+
+@app.command()
 def projects() -> None:
     """List imported claude.ai projects."""
     _, index = _open()
@@ -306,6 +328,102 @@ def unlink(
         out.print(f"{row.name} was not linked in {target} (linked: {left}).")
 
 
+memory_app = typer.Typer(
+    help="claude.ai memory and preferences, copied in by you, for Claude Code.",
+    no_args_is_help=True,
+)
+app.add_typer(memory_app, name="memory")
+
+MEMORY_KEY = "memory"
+
+
+def _source(path: str) -> tuple[Path | None, str | None]:
+    """`-` reads pasted text from standard input."""
+    if path == "-":
+        if sys.stdin.isatty():
+            err.print("Paste the text, then press Ctrl-D (Ctrl-Z then Enter on Windows).")
+        return None, sys.stdin.read()
+    return Path(path).expanduser(), None
+
+
+@memory_app.command("import")
+def memory_import(
+    source: Annotated[
+        str, typer.Argument(help="A text or Markdown file, a folder of them, or - to paste.")
+    ],
+    preferences: Annotated[
+        bool, typer.Option(help="This is your preferences text, not your memory.")
+    ] = False,
+) -> None:
+    """Store memory (or preferences) copied from claude.ai, replacing the last copy."""
+    layout = default_layout()
+    path, text = _source(source)
+    if preferences:
+        memory.import_preferences(layout, path, text)
+        out.print("Preferences saved.")
+    else:
+        count = memory.import_memory(layout, path, text)
+        out.print(f"Memory saved: {count} file{'s' if count != 1 else ''}.")
+    context = memory.context_file(layout)
+    if memory.is_large(context):
+        err.print(
+            "[yellow]Warning:[/] this is over 40,000 characters. Claude Code loads it in every "
+            "session it is linked to, which uses up context."
+        )
+    out.print(f"[dim]{context}. Run `ctxport memory link` to give it to Claude Code.[/]")
+
+
+@memory_app.command("show")
+def memory_show() -> None:
+    """Print what Claude Code would see."""
+    current = memory.state(default_layout())
+    if current.context is None:
+        out.print("No memory yet. Copy it from claude.ai and run `ctxport memory import -`.")
+        return
+    text = current.context.read_text(encoding="utf-8")
+    if sys.stdout.isatty():
+        out.print(Markdown(strip_controls(text)))
+    else:
+        sys.stdout.write(text)
+
+
+@memory_app.command("link")
+def memory_link(
+    into: Annotated[
+        Path | None, typer.Option(help="A project's CLAUDE.local.md instead of the global file.")
+    ] = None,
+    force: Annotated[bool, typer.Option(help="Allow a file that git tracks.")] = False,
+) -> None:
+    """Import your memory in ~/.claude/CLAUDE.md (every project), or one project with --into."""
+    current = memory.state(default_layout())
+    if current.context is None:
+        raise LookupFailed("No memory yet: run `ctxport memory import` first.")
+    target = link_target(into, global_=into is None)
+    result = add_block(target, MEMORY_KEY, current.context, force=force)
+    for warning in result.warnings:
+        err.print(f"[yellow]Warning:[/] {warning}")
+    out.print(f"{'Linked' if result.changed else 'Already linked'} memory in {result.target}")
+
+
+@memory_app.command("unlink")
+def memory_unlink(
+    into: Annotated[Path | None, typer.Option(help="Default: ~/.claude/CLAUDE.md")] = None,
+) -> None:
+    """Remove the memory block. Nothing else in the file changes."""
+    target = link_target(into, global_=into is None)
+    removed = remove_block(target, MEMORY_KEY)
+    out.print(f"Removed memory from {target}" if removed else f"Memory was not linked in {target}.")
+
+
+@memory_app.command("clear")
+def memory_clear() -> None:
+    """Move stored memory and preferences to the trash."""
+    if memory.clear(default_layout()):
+        out.print("Memory moved to the trash. Run `ctxport memory unlink` to remove the import.")
+    else:
+        out.print("No memory stored.")
+
+
 @app.command()
 def status() -> None:
     """Where the archive is and what it holds."""
@@ -315,6 +433,15 @@ def status() -> None:
     out.print(f"claude.ai chats:      {counts.get('app', 0)}")
     out.print(f"claude.ai projects:   {len(index.projects())}")
     out.print(f"Claude Code sessions: {counts.get('code', 0)} (from {claude_config_dir()})")
+    current = memory.state(layout)
+    if current.context:
+        count = len(current.files)
+        parts = [f"{count} memory file{'s' if count != 1 else ''}"]
+        if current.preferences:
+            parts.append("preferences")
+        out.print(f"Memory:               {', '.join(parts)}, copied {current.imported_at}")
+    else:
+        out.print("Memory:               none")
 
 
 def _version(value: bool) -> None:
@@ -337,6 +464,6 @@ def _root(
 def main() -> None:
     try:
         app()
-    except (ExportError, LookupFailed, LinkRefused) as exc:
+    except (ExportError, LookupFailed, LinkRefused, memory.MemoryImportError) as exc:
         err.print(f"[red]Error:[/] {exc}")
         raise SystemExit(1) from None

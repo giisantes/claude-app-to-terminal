@@ -28,6 +28,12 @@ UNSAFE_CHARS = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 # "@~/.ssh/id_rsa" would pull that file into context. See neutralize_imports.
 IMPORT_TOKEN = re.compile(r"(?<![\w`@])@(?=[~./\w])[^\s`]+")
 FENCE_LINE = re.compile(r"^\s*(`{3,}|~{3,})")
+SCAFFOLDING = re.compile(r"</?(details|summary)>|^\s*(`{3,}|~{3,})\w*\s*$", re.M)
+
+
+def index_text(markdown: str) -> str:
+    """Searchable text: drop collapsible-block tags and fence lines, keep everything else."""
+    return SCAFFOLDING.sub(" ", markdown)
 
 
 def sha256(text: str) -> str:
@@ -157,6 +163,12 @@ def project_dir(layout: Layout, project: Project) -> Path:
     return layout.projects / f"{slugify(project.title, 'project')}-{project.uuid[:8]}"
 
 
+def stable_context(layout: Layout, uuid: str) -> Path:
+    """A copy of CONTEXT.md at a path that never changes, even when the project is
+    renamed on claude.ai. `ctxport link` imports this file, so links don't break."""
+    return layout.projects / ".by-id" / f"{uuid}.md"
+
+
 def _project_fingerprint(project: Project) -> str:
     payload = {
         "name": project.name,
@@ -215,10 +227,12 @@ def write_project(layout: Layout, project: Project) -> Path:
             used.add(candidate.lower())
             atomic_write(staging / "docs" / candidate, doc.content)
             doc_files.append((candidate, len(doc.content.encode("utf-8"))))
-        atomic_write(staging / "CONTEXT.md", render_context(project, final, doc_files))
+        context = render_context(project, final, doc_files)
+        atomic_write(staging / "CONTEXT.md", context)
         if final.exists():
             move_to_trash(layout, final)
         staging.replace(final)
+        atomic_write(stable_context(layout, project.uuid), context)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise
@@ -233,7 +247,7 @@ def import_projects(
         known = index.get_project(project.uuid)
         target = project_dir(layout, project)
         unchanged = known and known.fingerprint == fingerprint and Path(known.path) == target
-        if unchanged and target.exists():
+        if unchanged and target.exists() and stable_context(layout, project.uuid).exists():
             report.projects_unchanged += 1
             continue
         if known and Path(known.path) != target and Path(known.path).exists():
@@ -281,7 +295,7 @@ def import_chats(
         elif artifacts_dir(target).exists():
             move_to_trash(layout, artifacts_dir(target))
         # Index the conversation text, not the Markdown scaffolding around it.
-        body = "\n\n".join(render_message_body(message) for message in messages)
+        body = index_text("\n\n".join(render_message_body(message) for message in messages))
         index.upsert(
             Document(
                 source="app",

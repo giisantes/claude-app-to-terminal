@@ -133,3 +133,23 @@ def test_atomic_write_leaves_no_temp_files(layout, index, make_export):
     run(layout, index, make_export([conversation()]))
     assert not [p for p in layout.root.rglob(".tmp-*")]
     assert isinstance(layout.root, Path)
+
+
+def test_project_link_target_survives_rename(layout, index, make_export):
+    from ctxport.store import stable_context
+
+    run(layout, index, make_export([], [project()]))
+    stable = stable_context(layout, PROJECT)
+    assert "Coursework helper" in stable.read_text()
+    run(layout, index, make_export([], [project(name="Renamed project")], name="v2.zip"))
+    text = stable.read_text()
+    assert "Renamed project" in text and "renamed-project-33333333/docs/brief.md" in text
+
+
+def test_index_text_drops_scaffolding():
+    from ctxport.store import index_text
+
+    text = index_text(
+        "<details>\n<summary>Thinking</summary>\n\nhmm\n\n</details>\n```python\nx = 1\n```"
+    )
+    assert "summary" not in text and "```" not in text and "hmm" in text and "x = 1" in text

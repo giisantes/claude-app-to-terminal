@@ -22,7 +22,7 @@ from ctxport.export import ExportError, read_export
 from ctxport.index import MARK_OFF, MARK_ON, Index, LookupFailed, ProjectRow, Source
 from ctxport.link import LinkRefused, add_block, linked_keys, remove_block
 from ctxport.paths import Layout, claude_config_dir, default_layout
-from ctxport.store import artifacts_dir, import_export
+from ctxport.store import artifacts_dir, import_export, stable_context
 from ctxport.view import show, strip_controls
 
 app = typer.Typer(
@@ -90,6 +90,11 @@ def find_project(index: Index, query: str) -> ProjectRow:
         names = ", ".join(p.name for p in matches[:6])
         raise LookupFailed(f"{query!r} matches several projects: {names}")
     return matches[0]
+
+
+def project_key(row: ProjectRow) -> str:
+    """Block marker key: the project ID, so a rename doesn't orphan the block."""
+    return f"project={row.uuid[:8]}"
 
 
 def link_target(into: Path | None, global_: bool) -> Path:
@@ -302,7 +307,8 @@ def link(
     _, index = _open()
     row = find_project(index, project)
     target = link_target(into, global_)
-    result = add_block(target, f"project={row.slug}", Path(row.path) / "CONTEXT.md", force=force)
+    layout = default_layout()
+    result = add_block(target, project_key(row), stable_context(layout, row.uuid), force=force)
     for warning in result.warnings:
         err.print(f"[yellow]Warning:[/] {warning}")
     verb = "Linked" if result.changed else "Already linked"
@@ -323,7 +329,7 @@ def unlink(
     _, index = _open()
     row = find_project(index, project)
     target = link_target(into, global_)
-    if remove_block(target, f"project={row.slug}"):
+    if remove_block(target, project_key(row)):
         out.print(f"Removed {row.name} from {target}")
     else:
         left = ", ".join(linked_keys(target)) or "none"

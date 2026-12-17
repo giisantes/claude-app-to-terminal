@@ -46,10 +46,7 @@ def test_end_to_end(make_export, tmp_path):
     assert "Coursework helper" in invoke("projects").output
     linked = invoke("link", "coursework").output
     assert "Linked" in linked
-    assert (
-        "ctxport:begin project=coursework-helper-33333333"
-        in (tmp_path / "CLAUDE.local.md").read_text()
-    )
+    assert "ctxport:begin project=33333333" in (tmp_path / "CLAUDE.local.md").read_text()
     assert "Already linked" in invoke("link", "coursework").output
     assert "Removed" in invoke("unlink", "coursework").output
 
@@ -82,7 +79,7 @@ def test_no_projects_file_is_reported(make_export):
 
 
 def test_version():
-    assert "ctxport 0.3.0" in invoke("--version").output
+    assert "ctxport 0.3.1" in invoke("--version").output
 
 
 @pytest.mark.parametrize("value", ["2026-12-01", "7d", "2w", "3m", "1y"])
@@ -145,3 +142,20 @@ def test_skill_commands(claude_dir, tmp_path):
     assert "not installed there" in invoke("skill", "uninstall").output
     invoke("skill", "install", "--project", str(tmp_path / "repo"))
     assert (tmp_path / "repo" / ".claude" / "skills" / "ctxport" / "SKILL.md").exists()
+
+
+def test_link_survives_project_rename(make_export, tmp_path):
+    invoke("import", str(make_export([], [project()])))
+    invoke("link", "coursework")
+    invoke("import", str(make_export([], [project(name="Renamed project")], name="v2.zip")))
+    block = (tmp_path / "CLAUDE.local.md").read_text()
+    imported = block.split("\n")[1][1:].replace("\\ ", " ")
+    from pathlib import Path
+
+    target = (
+        Path(imported.replace("~", str(Path.home()), 1))
+        if imported.startswith("~")
+        else Path(imported)
+    )
+    assert "Renamed project" in target.read_text()
+    assert "Already linked" in invoke("link", "renamed").output

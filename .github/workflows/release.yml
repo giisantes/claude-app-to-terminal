@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/ctxport
+      url: https://pypi.org/p/claude-app-to-terminal
     permissions:
       id-token: write  # PyPI trusted publishing: no API token is stored anywhere
     steps:
@@ -62,4 +62,4 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "ctxport $version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "claude-app-to-terminal $version" --notes-file notes.md

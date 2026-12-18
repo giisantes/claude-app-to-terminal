@@ -1,13 +1,13 @@
 [project]
-name = "ctxport"
+name = "claude-app-to-terminal"
 version = "0.3.1"
-description = "Your claude.ai history and projects as local Markdown, searchable alongside your Claude Code sessions and linked into CLAUDE.md. Unofficial."
+description = "Give Claude Code what the Claude app already knows: your memory, projects and chat history, searchable in the terminal. Unofficial."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "giisantes" }]
 requires-python = ">=3.12"
-keywords = ["claude", "claude-code", "cli", "export", "search", "markdown"]
+keywords = ["claude", "claude-ai", "claude-code", "memory", "chat-history", "cli", "export", "search"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -25,8 +25,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/giisantes/ctxport"
-Issues = "https://github.com/giisantes/ctxport/issues"
+Homepage = "https://github.com/giisantes/claude-app-to-terminal"
+Issues = "https://github.com/giisantes/claude-app-to-terminal/issues"
 
 [project.scripts]
 ctxport = "ctxport.cli:main"

@@ -1,9 +1,11 @@
-# ctxport
+# claude-app-to-terminal
 
-Your claude.ai chats, projects, artifacts and memory as local files, searchable alongside your Claude Code sessions, and linked into `CLAUDE.md` so Claude Code has the same context you built up in the app.
+**Give Claude Code what the Claude app already knows:** your memory, your projects and your chat history, searchable in the terminal.
+
+Your claude.ai chats, projects, artifacts and memory become local files, searchable alongside your Claude Code sessions and linked into `CLAUDE.md`, so Claude Code has the context you built up in the app. You run it with the `ctxport` command.
 
 > [!WARNING]
-> **Unofficial.** ctxport is not affiliated with, endorsed by or supported by Anthropic. It reads Anthropic's official data export, whose format is undocumented and may change at any time, so imports can break without notice.
+> **Unofficial.** claude-app-to-terminal is not affiliated with, endorsed by or supported by Anthropic. It reads Anthropic's official data export, whose format is undocumented and may change at any time, so imports can break without notice.
 >
 > ctxport never contacts claude.ai or any other server: it only reads the export you download yourself and Claude Code's files on your computer. A future opt-in live mode would use claude.ai's private web endpoints, and automated access to claude.ai may breach the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (section 3.7). It will stay opt-in and clearly marked.
 
@@ -28,7 +30,7 @@ Claude Code deletes session transcripts after 30 days by default (sessions from 
 Python 3.12 or newer.
 
 ```sh
-uv tool install git+https://github.com/giisantes/ctxport   # or: pipx install git+https://github.com/giisantes/ctxport
+uv tool install git+https://github.com/giisantes/claude-app-to-terminal   # or: pipx install git+https://github.com/giisantes/claude-app-to-terminal
 ```
 
 ## Quick start

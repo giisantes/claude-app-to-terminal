@@ -1,7 +1,7 @@
 # Contributing
 
 ```sh
-git clone https://github.com/giisantes/ctxport && cd ctxport
+git clone https://github.com/giisantes/claude-app-to-terminal && cd claude-app-to-terminal
 uv sync
 uv run pre-commit install   # optional: formatting and secret scanning before each commit
 uv run pytest

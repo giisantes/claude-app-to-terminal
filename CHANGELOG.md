@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [0.3.1] - Unreleased
 
+### Changed
+
+- The project is now called claude-app-to-terminal on GitHub and PyPI. The command is still `ctxport`.
+
 ### Security
 
 - `link` ran read-only git queries that a repository's own `.git/config` could hijack (`core.fsmonitor`) to run any command, for example in a repo unpacked from an untrusted archive. Git is now called with `core.fsmonitor` and hooks disabled, with a regression test.

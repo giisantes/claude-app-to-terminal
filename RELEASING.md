@@ -5,7 +5,7 @@ Releases are published to PyPI by GitHub Actions using [trusted publishing](http
 ## One-time setup
 
 1. Sign in to [pypi.org](https://pypi.org) and open **Your account > Publishing > Add a new pending publisher**.
-2. Fill in: project name `ctxport`, owner `giisantes`, repository `ctxport`, workflow `release.yml`, environment `pypi`.
+2. Fill in: project name `claude-app-to-terminal`, owner `giisantes`, repository `claude-app-to-terminal`, workflow `release.yml`, environment `pypi`.
 3. In the GitHub repository, open **Settings > Environments**, create `pypi`, and add yourself as a required reviewer, so every release waits for your approval.
 
 ## Each release
@@ -16,7 +16,7 @@ Releases are published to PyPI by GitHub Actions using [trusted publishing](http
 
    ```sh
    git commit -am "chore: release 0.3.0"
-   git tag -a v0.3.0 -m "ctxport 0.3.0"
+   git tag -a v0.3.0 -m "v0.3.0"
    git push origin main --tags
    ```
 

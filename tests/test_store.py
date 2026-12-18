@@ -143,7 +143,8 @@ def test_project_link_target_survives_rename(layout, index, make_export):
     assert "Coursework helper" in stable.read_text()
     run(layout, index, make_export([], [project(name="Renamed project")], name="v2.zip"))
     text = stable.read_text()
-    assert "Renamed project" in text and "renamed-project-33333333/docs/brief.md" in text
+    expected = str(Path("renamed-project-33333333") / "docs" / "brief.md")  # native separators
+    assert "Renamed project" in text and expected in text
 
 
 def test_index_text_drops_scaffolding():
